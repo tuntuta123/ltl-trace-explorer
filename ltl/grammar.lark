@@ -1,0 +1,20 @@
+// implication is right-associative; until binds tighter than and/or.
+?start: implication
+?implication: disjunction ("->" implication)?  -> implication_expr
+?disjunction: conjunction ("|" conjunction)* -> or_expr
+?conjunction: until ("&" until)*          -> and_expr
+?until: unary ("U" until)?                 -> until_expr
+?unary: "!" unary                          -> neg
+      | "X" unary                          -> nxt
+      | "F" unary                          -> ev
+      | "G" unary                          -> glob
+      | "(" implication ")"                -> grouped
+      | TRUE                               -> bool_true
+      | FALSE                              -> bool_false
+      | ATOM                               -> atom
+
+TRUE.2: "true"
+FALSE.2: "false"
+ATOM: /[a-z_][a-zA-Z0-9_]*/
+%import common.WS
+%ignore WS
