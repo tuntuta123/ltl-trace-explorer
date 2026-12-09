@@ -78,3 +78,5 @@ def test_lasso_str():
     lasso = Lasso((frozenset({"p"}),), (frozenset(), frozenset({"q", "p"})))
     assert str(lasso) == "{p} · ({}, {p, q})^ω"
     assert str(Lasso((), (frozenset(),))) == "({})^ω"
+    two = Lasso((frozenset({"q"}), frozenset()), (frozenset({"q"}),))
+    assert str(two) == "{q}, {} · ({q})^ω"

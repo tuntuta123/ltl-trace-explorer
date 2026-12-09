@@ -46,7 +46,7 @@ class Lasso:
         return self.loop_start if index == self.length - 1 else index + 1
 
     def __str__(self) -> str:
-        """Readable notation, e.g. ``{p} · ({}, {q})^ω``."""
+        """Readable notation, e.g. ``{p}, {} · ({}, {q})^ω``."""
 
         def show(valuation: frozenset[str]) -> str:
             return "{" + ", ".join(sorted(valuation)) + "}"
@@ -54,4 +54,4 @@ class Lasso:
         loop = "(" + ", ".join(show(v) for v in self.loop) + ")^ω"
         if not self.prefix:
             return loop
-        return " ".join(show(v) for v in self.prefix) + " · " + loop
+        return ", ".join(show(v) for v in self.prefix) + " · " + loop
