@@ -44,3 +44,14 @@ class Lasso:
         if not 0 <= index < self.length:
             raise IndexError("lasso position out of range")
         return self.loop_start if index == self.length - 1 else index + 1
+
+    def __str__(self) -> str:
+        """Readable notation, e.g. ``{p} · ({}, {q})^ω``."""
+
+        def show(valuation: frozenset[str]) -> str:
+            return "{" + ", ".join(sorted(valuation)) + "}"
+
+        loop = "(" + ", ".join(show(v) for v in self.loop) + ")^ω"
+        if not self.prefix:
+            return loop
+        return " ".join(show(v) for v in self.prefix) + " · " + loop

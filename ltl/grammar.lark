@@ -13,8 +13,10 @@
       | FALSE                              -> bool_false
       | ATOM                               -> atom
 
-TRUE.2: "true"
-FALSE.2: "false"
+// keywords only when not followed by more identifier characters, so
+// propositions such as true_x or falsehood remain valid atoms
+TRUE.2: /true(?![a-zA-Z0-9_])/
+FALSE.2: /false(?![a-zA-Z0-9_])/
 ATOM: /[a-z_][a-zA-Z0-9_]*/
 %import common.WS
 %ignore WS

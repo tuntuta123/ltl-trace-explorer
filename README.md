@@ -12,7 +12,7 @@ python -m pytest -q
 python demo.py
 ```
 
-On Windows PowerShell, activate with `.venv\\Scripts\\Activate.ps1`.
+On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
 
 ## Supported syntax
 

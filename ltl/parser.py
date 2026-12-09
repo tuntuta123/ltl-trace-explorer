@@ -63,7 +63,20 @@ _TRANSFORMER = _ToAst()
 
 def parse_formula(source: str) -> Formula:
     """Parse LTL text, raising ValueError on invalid input."""
+    if not source.strip():
+        raise ValueError("invalid LTL formula: the formula is empty")
     try:
         return _TRANSFORMER.transform(_PARSER.parse(source))
     except UnexpectedInput as exc:
-        raise ValueError(f"invalid LTL formula: {source!r}") from exc
+        column = getattr(exc, "column", -1)
+        token = getattr(exc, "token", None)
+        at_end = getattr(token, "type", None) == "$END"
+        if at_end or not isinstance(column, int) or column < 1:
+            where = "unexpected end of formula"
+        else:
+            where = f"unexpected input at column {column}"
+        if at_end or column < 1:
+            context = f"{source.rstrip()}\n{' ' * len(source.rstrip())}^"
+        else:
+            context = exc.get_context(source).rstrip()
+        raise ValueError(f"invalid LTL formula ({where}):\n{context}") from exc
