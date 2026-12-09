@@ -67,20 +67,87 @@ def show_unrolled(lasso, evaluation, formula, steps: int) -> None:
     st.dataframe(frame, width="stretch")
 
 
+def position_picker(formula, lasso, evaluation, key: str) -> int:
+    """Clickable t0…tN buttons plus Previous/Next; returns the selected position.
+
+    "Next" follows the infinite word, so from the last loop position it jumps
+    back to the loop start (the blue "repeat" edge).
+    """
+    # one state entry per trace, so switching traces starts again at t0.
+    # The prefix and the period get separate button groups (like the graph),
+    # kept in sync with a single selected position.
+    state_key = f"{key}-pos-{lasso}"
+    prefix_key, loop_key = f"{state_key}-prefix", f"{state_key}-loop"
+    prefix_positions = list(range(lasso.loop_start))
+    loop_positions = list(range(lasso.loop_start, lasso.length))
+
+    def select(i: int) -> None:
+        st.session_state[state_key] = i
+        st.session_state[prefix_key] = i if i < lasso.loop_start else None
+        st.session_state[loop_key] = i if i >= lasso.loop_start else None
+
+    if state_key not in st.session_state:
+        select(0)
+
+    def step(forward: bool) -> None:
+        i = st.session_state[state_key]
+        select(lasso.next_index(i) if forward else max(i - 1, 0))
+
+    def clicked(widget_key: str) -> None:
+        value = st.session_state[widget_key]
+        # clicking the already selected button would deselect it; keep it instead
+        select(st.session_state[state_key] if value is None else value)
+
+    current = st.session_state[state_key]
+    prev_col, next_col, _ = st.columns([1, 1, 3])
+    prev_col.button("◀ Previous", key=f"{state_key}-prev", on_click=step, args=(False,),
+                    disabled=current == 0, width="stretch")
+    next_col.button("Next ▶", key=f"{state_key}-next", on_click=step, args=(True,),
+                    width="stretch", help="Follows the trace: after the last period "
+                    "position it jumps back to the start of the period.")
+
+    def label(i: int) -> str:
+        return f"t{i}"
+
+    if prefix_positions:
+        prefix_col, loop_col = st.columns([len(prefix_positions) + 1, len(loop_positions) + 2])
+        with prefix_col:
+            st.pills("Prefix (visited once)", prefix_positions, key=prefix_key,
+                     format_func=label, on_change=clicked, args=(prefix_key,))
+    else:
+        loop_col = st.container()
+    with loop_col:
+        with st.container(border=True):
+            st.pills("Period ↻ (repeats forever)", loop_positions, key=loop_key,
+                     format_func=label, on_change=clicked, args=(loop_key,))
+    selected = st.session_state[state_key]
+
+    letter = valuation_label(lasso.states[selected])
+    holds = evaluation.values[formula][selected]
+    part = "period" if selected >= lasso.loop_start else "prefix"
+    st.caption(f"t{selected} ({part}): letter {letter}; whole formula "
+               f"{'holds ✓' if holds else 'fails ✗'} from here. "
+               f"Next position: t{lasso.next_index(selected)}.")
+    return selected
+
+
 def show_lasso_details(formula, lasso, evaluation, key: str) -> None:
     st.markdown(f"**Trace:** `{lasso}`")
     st.caption(f"prefix length {len(lasso.prefix)}, period length {len(lasso.loop)}; "
                f"the period starts at t{lasso.loop_start}")
 
-    rows = truth_table(formula, evaluation).row_labels
-    colour_by = st.selectbox("Colour positions by subformula", rows, key=f"{key}-colour")
-    node = next(n for n in evaluation.values if str(n) == colour_by)
-    selected = st.slider("Highlight position", 0, lasso.length - 1, 0, key=f"{key}-pos") \
-        if lasso.length > 1 else 0
-    st.graphviz_chart(lasso_dot(lasso, evaluation, node, selected=selected))
+    selected = position_picker(formula, lasso, evaluation, key)
+    # the graph is drawn above the subformula picker but depends on its value,
+    # so reserve its place now and fill it once the picker has been read
+    graph_slot = st.empty()
 
     st.markdown("**Subformula truth values**")
+    rows = truth_table(formula, evaluation).row_labels
+    colour_by = st.selectbox("Colour graph positions by subformula", rows, key=f"{key}-colour")
+    node = next(n for n in evaluation.values if str(n) == colour_by)
     show_truth_table(formula, evaluation, lasso, selected)
+
+    graph_slot.graphviz_chart(lasso_dot(lasso, evaluation, node, selected=selected))
 
     with st.expander("Unrolled infinite word"):
         steps = st.slider("Time steps", lasso.length, max(4 * lasso.length, 12),
@@ -99,8 +166,10 @@ def show_search_result(formula, result: SearchResult, key: str) -> None:
     if not result.traces:
         return
     labels = [f"#{i + 1}: {m.lasso}" for i, m in enumerate(result.traces)]
-    choice = st.radio("Trace", range(len(labels)), format_func=lambda i: labels[i],
-                      key=f"{key}-choice")
+    # radio buttons for a few traces; a searchable dropdown once the list gets long
+    picker = st.radio if len(labels) <= 10 else st.selectbox
+    choice = picker(f"Trace ({len(labels)} found)", range(len(labels)),
+                    format_func=lambda i: labels[i], key=f"{key}-choice")
     match = result.traces[choice]
     show_lasso_details(formula, match.lasso, match.evaluation, key)
 
@@ -119,7 +188,10 @@ with st.sidebar:
     st.header("Search bounds")
     max_prefix = st.number_input("Maximum prefix length", 0, 8, 2)
     max_period = st.number_input("Maximum period length", 1, 8, 3)
-    max_results = st.number_input("Traces per category", 1, 20, 3)
+    max_results = st.number_input(
+        "Traces per category", min_value=1, value=3, step=1,
+        help="No upper limit: the candidate budget and time limit under "
+             "Safeguards stop the search if it gets too large.")
     with st.expander("Safeguards"):
         max_candidates = st.number_input("Candidate budget", 1, 5_000_000,
                                          DEFAULT_MAX_CANDIDATES, step=10_000)
