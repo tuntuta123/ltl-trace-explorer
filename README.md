@@ -1,47 +1,90 @@
-# LTL Trace Generator & Visualizer — Core (Version 0.1)
+# LTL Trace Generator & Visualizer
 
-This is the verified core engine that evaluates LTL formulas over ultimately periodic infinite words (`prefix · loop^ω`). The trace generator and Streamlit visualizer are intentionally not included yet.
+An interactive Python tool that, for an LTL formula, generates bounded
+ultimately periodic traces (lassos `u · v^ω`) that satisfy or violate it,
+evaluates them with a linear-time algorithm, and visualizes the prefix, the
+period, and the truth value of every subformula at every position.
 
-## Setup
+## Setup and running
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
+python -m venv .venv
+.venv\Scripts\Activate.ps1        # Windows PowerShell
+# source .venv/bin/activate       # macOS / Linux
 pip install -r requirements.txt
-python -m pytest -q
-python demo.py
+
+streamlit run app.py              # the application
+python -m pytest -q               # all tests
+python demo.py                    # evaluator on the command line
+python -m ltl.benchmark           # timing experiments for the presentation
 ```
 
-On Windows PowerShell, activate with `.venv\\Scripts\\Activate.ps1`.
+## Using the application
+
+1. Enter a formula (or pick an example) in the sidebar, e.g. `G(p -> F q)`.
+2. Choose the maximum prefix and period lengths and how many traces you want.
+3. Press **Generate traces**. Satisfying and violating lassos are shown side
+   by side with a status message:
+   * **found** – the requested number of traces was found;
+   * **exhausted** – every lasso within the bounds was checked (if none was
+     found, none exists *within these bounds*);
+   * **stopped** – the candidate budget or time limit was hit first, so
+     nothing is concluded about unchecked traces.
+4. Select a trace to see its graph (positions coloured by any chosen
+   subformula), the subformula truth table, and the unrolled infinite word.
+5. **Check your own trace** evaluates a lasso you type, e.g. prefix `p`,
+   period `{} ; q`. **Performance** runs the timing experiments.
 
 ## Supported syntax
 
-- atomic propositions: `p`, `q`, `request`, `grant`
-- Boolean: `true`, `false`, `!`, `&`, `|`, `->`
-- temporal: `X`, `F`, `G`, `U`
-- parentheses, e.g. `G(request -> F grant)`
-- Precedence from highest to lowest: unary (`!`, `X`, `F`, `G`), `U`, `&`, `|`, `->`; implication and until associate to the right.
+| Operator | Meaning | Example |
+|---|---|---|
+| `p`, `req_1` | atomic proposition (starts with a lowercase letter or `_`) | `grant` |
+| `true`, `false` | constants | |
+| `!` | not | `!p` |
+| `&`, `\|`, `->` | and, or, implies | `p -> q` |
+| `X`, `F`, `G` | next, eventually, globally | `G F p` |
+| `U` | until | `p U q` |
+
+Precedence from strongest to weakest: unary (`! X F G`), `U`, `&`, `|`, `->`.
+`->` and `U` are right-associative. `GFp` is read as `G F p`.
+
+## Project structure
+
+```
+ltl/ast.py          formula syntax tree, pretty-printer, subformula listing
+ltl/grammar.lark    grammar;  ltl/parser.py  text -> AST with error positions
+ltl/lasso.py        Lasso(prefix, loop) and its successor function
+ltl/evaluator.py    O((|u|+|v|)·|φ|) evaluation of all subformulas
+ltl/generator.py    bounded lasso enumeration and search (find_traces, explore)
+ltl/benchmark.py    timing experiments
+visualization/      Graphviz DOT, truth tables, lasso text parsing
+app.py              Streamlit interface
+tests/              unit, randomized (oracle), generator, visualization, integration
+docs/algorithm.md   algorithms, correctness arguments, complexity
+```
 
 ## Public API
 
 ```python
-from ltl import Lasso, parse_formula, evaluate
+from ltl import Lasso, parse_formula, evaluate, explore, find_traces
 
 formula = parse_formula("G(p -> F q)")
-trace = Lasso(prefix=(frozenset({"p"}),),
-              loop=(frozenset(), frozenset({"q"})))
-result = evaluate(formula, trace)
-assert result.satisfied is True
+trace = Lasso(prefix=(frozenset({"p"}),), loop=(frozenset(), frozenset({"q"})))
+evaluate(formula, trace).satisfied                 # True
+result = explore(formula, max_prefix=2, max_period=3, max_results=3)
+result.violating.traces[0].lasso, result.violating.status, result.violating.explanation()
 ```
 
-`result.values` maps each subformula node to a tuple of truth values, one for each represented position, starting at index zero. The *input infinite word* starts at index zero, even when the prefix is empty. The repeating loop must be nonempty.
+## Limitations
 
-## Evaluation algorithm
+* Bounded search is exponential in the bounds and the number of propositions
+  (`Σ 2^(k(a+b))` encodings); it is protected by a candidate budget and time
+  limit. "No trace within the bounds" is **not** a proof of
+  unsatisfiability/validity – longer lassos may exist.
+* Only future-time operators `X F G U` (plus Boolean ones); no `R`, `W`,
+  `<->`, past-time operators, or full LTL-to-Büchi model checking.
+* Proposition names must start with a lowercase letter (uppercase letters are
+  reserved for operators so that `GFp` parses as `G F p`).
 
-The evaluator computes truth values bottom-up. `F` and `G` use the fact that every position in a directed cycle can reach every other cycle position. `U` uses a witness of its right operand on the cycle, then propagates backward and processes the acyclic prefix. In the absence of a witness on the cycle, `U` is false everywhere on the cycle. This enforces the correct *least* fixed point. Time and space are O(N × M), where N is the number of represented positions and M is the AST size (assuming constant-time set membership and dict lookup).
-
-## Next steps
-
-1. Implement bounded candidate lasso generation and explicit search-completion status.
-2. Implement a Streamlit interface and subformula truth table.
-3. Add property-based, integration, and performance tests.
+See [docs/algorithm.md](docs/algorithm.md) for how evaluation and generation work.
