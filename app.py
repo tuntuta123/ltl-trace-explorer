@@ -199,6 +199,7 @@ with st.sidebar:
 
 st.title("LTL Trace Explorer")
 st.caption("Generate and inspect ultimately periodic traces  u·vω  for LTL formulas.")
+st.caption("Developed by Mehmet Tuna Özkalkanlı and Roman Zalutskyi")
 
 try:
     formula = parse_formula(formula_text)
